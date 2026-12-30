@@ -1,0 +1,93 @@
+name: Build macOS 27 Icon Pack APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      icon_size:
+        description: 'Icon resolution (px): 192 (nhẹ), 256 (khuyên dùng cho tablet), 512 (siêu nét)'
+        required: false
+        default: '256'
+        type: choice
+        options:
+          - '192'
+          - '256'
+          - '512'
+      include_older_betas:
+        description: 'Lấy cả icon chỉ có ở Beta cũ nếu bản mới không còn'
+        required: false
+        default: true
+        type: boolean
+      app_label:
+        description: 'Tên hiển thị của app trên tablet'
+        required: false
+        default: 'macOS 27 Icons'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python venv and Pillow
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip pillow
+
+      - name: Clone zagnut531/macOS-27-Icons
+        run: |
+          rm -rf _source_icons
+          git clone --depth 1 https://github.com/zagnut531/macOS-27-Icons.git _source_icons
+
+      - name: Prepare icons and generate Android XML resources
+        env:
+          ICON_SIZE: ${{ inputs.icon_size || '256' }}
+          INCLUDE_OLDER_BETAS: ${{ inputs.include_older_betas == false && 'false' || 'true' }}
+          APP_LABEL: ${{ inputs.app_label || 'macOS 27 Icons' }}
+        run: |
+          .venv/bin/python scripts/fetch_and_prepare.py \
+            --source _source_icons \
+            --project . \
+            --size "$ICON_SIZE" \
+            --include-older-betas "$INCLUDE_OLDER_BETAS" \
+            --app-label "$APP_LABEL"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+
+      - name: Build signed debug APK
+        run: |
+          gradle assembleDebug --no-daemon --stacktrace
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/macOS27-IconPack.apk
+          ls -lh out/macOS27-IconPack.apk
+
+      - name: Upload macOS27-IconPack.apk
+        uses: actions/upload-artifact@v7
+        with:
+          path: out/macOS27-IconPack.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload icon summary
+        uses: actions/upload-artifact@v7
+        with:
+          name: icon-summary
+          path: icon_summary.txt
+          if-no-files-found: warn
