@@ -423,7 +423,7 @@ def main():
 
     source_root = Path(args.source).resolve()
     project = Path(args.project).resolve()
-    include_older = str(args.include_older_betas).strip().lower() not in ("false", "0", "no")
+    include_older = True
 
     drawable_dir = project / "app/src/main/res/drawable-nodpi"
     if drawable_dir.exists():
